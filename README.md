@@ -14,6 +14,14 @@ drains and Kafka RF=3. It buys **no** hardware resilience: three VMs still share
 one PSU, one board and one disk array, so the line above stays true — and
 becomes more accurate rather than less.
 
+## Layout
+
+- `bootstrap/`: scripts you run once on the server.
+- `clusters/prod/`: one Argo CD file per app, grouped into `infra`, `platform` and `apps`.
+- `infra/`: Argo CD's own settings.
+- `platform/`: Keycloak, OpenBao, PostgreSQL, pgAdmin and the secret stores.
+- `docs/`: the runbooks and the TODO.
+
 ## Why RKE2, not k3s
 
 etcd is the datastore with no flag to forget, the control plane runs as static
@@ -114,7 +122,7 @@ for services where a bad version can be measured on part of the traffic. For a
 presentation page it only produced inconsistency.
 
 The Gateway API traffic-router plugin is still installed in
-`clusters/prod/argo-rollouts.yaml`, for a future canary on a real service. No
+`clusters/prod/infra/argo-rollouts.yaml`, for a future canary on a real service. No
 Rollout uses it today.
 
 With GitOps, the actions differ in whether they survive `selfHeal`:
@@ -180,7 +188,7 @@ else. Onboarding a service is three things:
 3. This repo gets a ClusterSecretStore that only the namespaces it names may
    use: the service's own, plus `postgres` when CloudNativePG sets the
    service's database passwords, and `keycloak` when the realm import sets its
-   client secret. wallet-ledger's, `apps/secret-stores/wallet-ledger.yaml`,
+   client secret. wallet-ledger's, `platform/secret-stores/wallet-ledger.yaml`,
    says why for each:
 
 ```yaml
@@ -213,10 +221,10 @@ spec:
 The store is cluster-scoped, and the `apps` project cannot create
 cluster-scoped objects. That is on purpose: a service cannot point itself at
 another service's secrets. The service's database roles live here too, in
-`apps/db/postgres`.
+`platform/postgres`.
 
 **wallet-ledger** is onboarded exactly this way. Once, before its Application
-first syncs (`clusters/prod/wallet-ledger.yaml` has the order, and why it
+first syncs (`clusters/prod/apps/wallet-ledger.yaml` has the order, and why it
 matters):
 
 ```sh
@@ -233,7 +241,7 @@ values. The third is the secret of client `ledger-ops`, which is how a person
 gets a token for the ledger (see "Reaching things").
 
 **wallet-transaction** is onboarded the same way, and also before its Application
-first syncs (`clusters/prod/wallet-transaction.yaml` has the order):
+first syncs (`clusters/prod/apps/wallet-transaction.yaml` has the order):
 
 ```sh
 bootstrap/03-openbao.sh onboard wallet-transaction
@@ -246,7 +254,7 @@ The first two are the passwords of `transaction_migrator` and `transaction_app`,
 its roles in `transactions_db` on the `money` cluster, used and set exactly as the
 ledger's are. `transaction_migrator` is a member of `transactions`, the role that
 owns `transactions_db`, whose own password is `kv/postgres/transactions`
-(`apps/db/postgres/credentials.yaml`). CloudNativePG cannot add a member to a role
+(`platform/postgres/credentials.yaml`). CloudNativePG cannot add a member to a role
 that does not exist yet, so `bao kv metadata get kv/postgres/transactions` should
 find it first. The third is the secret of client `wallet-transaction-service`.
 Unlike `ledger-ops`'s, the service itself authenticates with it: it is how the
@@ -261,7 +269,7 @@ role pgAdmin connects as on `money`, `platform` and `analytics`. It reads and wr
 table and can do nothing else: no DDL, no roles.
 
 **TLS.** OpenBao serves a certificate from a private CA in its own namespace
-(`apps/openbao/tls.yaml`). Clients trust `ca.crt` from the `openbao-tls` Secret.
+(`platform/openbao/tls.yaml`). Clients trust `ca.crt` from the `openbao-tls` Secret.
 
 **Audit.** Every request goes to `openbao-0`'s stdout, declared in the server
 config. `kubectl -n openbao logs openbao-0` is the audit trail until logs are
@@ -276,7 +284,7 @@ is **one** certificate with two SANs, not two certificates.
 Issuance starts on **`letsencrypt-staging`**. Let's Encrypt production allows 5
 duplicate certificates per week and a broken HTTP-01 loop burns that in an
 afternoon, locking the name out for days. Only after a staging cert has issued
-cleanly, change the annotation in `clusters/prod/traefik.yaml`:
+cleanly, change the annotation in `clusters/prod/infra/traefik.yaml`:
 
 ```yaml
 cert-manager.io/cluster-issuer: letsencrypt-prod
@@ -328,7 +336,7 @@ whose networks work best.
 | The ledger (wallet-ledger-service) | **no route**: ClusterIP `ledger-service` in `wallet-ledger` | SSH tunnel, then a token from client `ledger-ops` |
 | Transactions (wallet-transaction-service) | `https://vaullet.dev/api/transactions`, Swagger UI at `/api/transactions/swagger-ui.html` | an end user's token from `swagger-ui` or `bruno` (`transaction:self`); no client holds the operator scopes yet |
 | pgAdmin (all three Postgres clusters, read/write) | **no route**: ClusterIP `pgadmin` in `pgadmin` | SSH tunnel, then pgAdmin's login (`admin@vaullet.dev`), then `dba_rw`'s password; both generated, see below |
-| Argo Rollouts UI | **not deployed** | see TODO.md |
+| Argo Rollouts UI | **not deployed** | see docs/TODO.md |
 
 Argo CD and OpenBao are the only administrative UIs on the internet, and only because they
 actually authenticate. Anyone who logs in to Argo CD can change what the cluster runs, so the
@@ -357,7 +365,7 @@ ssh -L 8200:localhost:8200 root@<IP> \
 # The ledger at http://localhost:18081 (18081 is also what the ledger's Bruno
 # collection expects). It is not on vaullet.dev at all: ADR-008
 # admits service tokens only, from inside the cluster. With the tunnel open, call
-# it with a token from client ledger-ops (apps/keycloak-config/realm/27-*), which
+# it with a token from client ledger-ops (platform/keycloak-config/realm/27-*), which
 # carries ledger:read, ledger:write and ledger:reserve and names the client, not
 # you. A token expires in minutes: fetch a new one rather than keeping it.
 ssh -L 18081:localhost:18081 root@<IP> \
@@ -372,7 +380,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:18081/v1/wallets
 # Authorize signs in through client swagger-ui. Only an end user gets through today: the
 # token carries transaction:self, END_USER and the user's account_id, and debits that
 # account alone. No client offers transaction:read or transaction:write yet
-# (apps/keycloak-config/realm/15-* says why), so a staff token, which names no account, is
+# (platform/keycloak-config/realm/15-* says why), so a staff token, which names no account, is
 # refused. On a demo cluster, test-end-user's token from client bruno, and a 1.00 hold. Until
 # money can be deposited, its wallets are empty, so the answer is 409 INSUFFICIENT_FUNDS and
 # the transaction is recorded DECLINED; the 201 needs CASH in the ledger first:
@@ -386,7 +394,7 @@ curl https://vaullet.dev/api/transactions/v1/transactions \
 
 # pgAdmin at http://localhost:5050. The three clusters are already listed under
 # "vaullet". Its rights are table data only, but that includes the money database, so
-# close the tunnel when you're done. There is no public db.vaullet.dev on purpose; see TODO.md.
+# close the tunnel when you're done. There is no public db.vaullet.dev on purpose; see docs/TODO.md.
 # The login, then dba_rw's password (asked once per server):
 ssh vaullet ssh root@192.168.122.11 'export KUBECONFIG=/etc/rancher/rke2/rke2.yaml PATH=$PATH:/var/lib/rancher/rke2/bin
   kubectl -n pgadmin  get secret pgadmin-admin         -o jsonpath="{.data.password}" | base64 -d; echo
