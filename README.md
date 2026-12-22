@@ -1,7 +1,8 @@
-# gitops
+# cluster
 
 The whole cluster, as git. Three scripts run once on the box; everything after
-that is a commit here and Argo CD converges it.
+that is a commit here and Argo CD converges it. Until 22 December 2026 this
+repository was called `gitops`, so `gitops#33` in a comment is issue 33 here.
 
 Target: one Hetzner AX41 (Ryzen 5 3600, 64 GB ECC, 2x512 GB NVMe), Ubuntu 26.04
 LTS, single-node RKE2. **Production topology, not production grade** — one PSU,

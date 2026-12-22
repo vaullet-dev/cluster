@@ -29,7 +29,8 @@ spec:
   # An explicit allow-list. A compromised or mistyped repoURL cannot introduce
   # a chart from somewhere nobody vetted.
   sourceRepos:
-    - https://github.com/vaullet-dev/gitops.git
+    - https://github.com/vaullet-dev/cluster.git
+    - https://github.com/vaullet-dev/gitops.git   # the old name; remove once every app uses the new one
     - https://github.com/rancher/local-path-provisioner.git
     - https://traefik.github.io/charts
     - https://charts.jetstack.io
@@ -57,7 +58,8 @@ metadata:
 spec:
   description: Shared services — OpenBao, Postgres, Keycloak and their configuration
   sourceRepos:
-    - https://github.com/vaullet-dev/gitops.git
+    - https://github.com/vaullet-dev/cluster.git
+    - https://github.com/vaullet-dev/gitops.git   # the old name; remove once every app uses the new one
     - https://openbao.github.io/openbao-helm
     - https://codecentric.github.io/helm-charts
   destinations:

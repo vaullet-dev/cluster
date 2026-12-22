@@ -309,10 +309,10 @@ three nodes `Ready` with roles `control-plane,etcd` · three etcd pods · **thre
 
 ## 6 — Platform, on the new cluster
 
-Still on `k8s-1`. Clone gitops and run the existing scripts — they work unchanged inside a VM:
+Still on `k8s-1`. Clone this repository and run the existing scripts — they work unchanged inside a VM:
 
 ```sh
-cd /root && git clone https://github.com/vaullet-dev/gitops.git && cd gitops
+cd /root && git clone https://github.com/vaullet-dev/cluster.git && cd cluster
 bootstrap/02-argocd.sh
 ```
 
@@ -433,7 +433,7 @@ systemctl reset-failed panic-reboot.service 2>/dev/null || true
 
 # NOT iptables-persistent: netfilter-persistent save would snapshot Calico's and
 # RKE2's whole rule set and replay it at boot before either is running.
-cd /root/gitops && bootstrap/04-ingress.sh
+cd /root/cluster && bootstrap/04-ingress.sh
 ```
 
 **If it does not — rollback, immediately:**

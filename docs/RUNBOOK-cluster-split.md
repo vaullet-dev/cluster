@@ -524,7 +524,7 @@ virsh vcpupin k8s-1 0 0 --config ; virsh vcpupin k8s-1 1 1 --config   # …and s
 - **Move this to a script** under `bootstrap/`. Phases 1–3 are the reusable part and belong there;
   phases 6–8 are one-off. The host-side ingress rules are already done — `bootstrap/04-ingress.sh`. ADR-015 flags that the hypervisor layer sits outside GitOps, which is a
   real departure from "the whole cluster, as git" and should not stay hand-run.
-- **`gitops/README.md`** — update "single-node RKE2" to describe what now exists.
+- **`README.md`** — update "single-node RKE2" to describe what now exists.
 
 ## Known limits
 

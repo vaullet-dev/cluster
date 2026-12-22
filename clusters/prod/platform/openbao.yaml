@@ -110,7 +110,7 @@ spec:
 
     # The internal CA and the server certificate. Synced in-app wave -1, so the
     # Secret exists before the StatefulSet mounts it.
-    - repoURL: https://github.com/vaullet-dev/gitops.git
+    - repoURL: https://github.com/vaullet-dev/cluster.git
       targetRevision: main
       path: platform/openbao
   destination:
