@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # OpenBao: the steps that need a human, because they produce or consume the
-# unseal keys. Argo installs OpenBao (clusters/prod/openbao.yaml); it cannot
+# unseal keys. Argo installs OpenBao (clusters/prod/platform/openbao.yaml); it cannot
 # initialise or unseal it, and that is the point of a seal.
 #
 #   03-openbao.sh status          initialised? sealed?

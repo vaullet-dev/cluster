@@ -1,0 +1,168 @@
+# Wave 0. Traefik is the Gateway API implementation; ingress-nginx was retired
+# by upstream Kubernetes in March 2026 (no releases, no CVE fixes) and its
+# intended successor InGate was abandoned, so it is not an option on a public IP.
+#
+# Both Ingress providers are OFF on purpose. This cluster has no Ingress
+# objects and no IngressRoute objects -- routing is Gateway API or nothing,
+# so there is exactly one place to look when a route misbehaves.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: traefik
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  project: infra
+  source:
+    repoURL: https://traefik.github.io/charts
+    chart: traefik
+    targetRevision: 41.5.0
+    helm:
+      values: |
+        providers:
+          kubernetesGateway:
+            enabled: true
+          kubernetesCRD:
+            enabled: false
+          kubernetesIngress:
+            enabled: false
+
+        # The chart creates a default IngressClass even with the Ingress
+        # provider off. Left on, a classless Ingress would be silently adopted
+        # by a controller that is not watching Ingress -- it would just never
+        # route, with nothing to show why. Remove the trap.
+        ingressClass:
+          enabled: false
+
+        gatewayClass:
+          enabled: true
+          name: traefik
+
+        gateway:
+          enabled: true
+          name: vaullet
+          annotations:
+            # cert-manager's gateway-shim reads this, walks the listeners, and
+            # creates one Certificate per distinct certificateRef secret name.
+            # All three HTTPS listeners below point at the SAME secret, so this
+            # is ONE cert with three SANs, not three certs.
+            #
+            # Now on production. Let's Encrypt allows 5 DUPLICATE certs per week
+            # -- duplicate meaning the same SAN set, so adding a hostname is a
+            # new cert and does not count. Never flip back to staging to debug a
+            # problem: .dev is HSTS-preloaded and a staging cert makes every one
+            # of these hostnames unreachable in a browser, with no click-through.
+            cert-manager.io/cluster-issuer: letsencrypt-prod
+          listeners:
+            # Port numbers here are the CONTAINER ports from the chart's `ports`
+            # section (web 8000 -> Service 80, websecure 8443 -> Service 443).
+            # Putting 80/443 here would silently produce a Gateway whose
+            # listeners match no entrypoint.
+            web:
+              port: 8000
+              protocol: HTTP
+              # The ACME HTTP-01 solver plants a temporary HTTPRoute; it lives
+              # in the Gateway's namespace, but the site lives in `web`, so this
+              # has to be All rather than the default Same.
+              namespacePolicy:
+                from: All
+            websecure:
+              port: 8443
+              protocol: HTTPS
+              hostname: vaullet.dev
+              mode: Terminate
+              namespacePolicy:
+                from: All
+              certificateRefs:
+                - name: vaullet-dev-tls
+            www:
+              port: 8443
+              protocol: HTTPS
+              hostname: www.vaullet.dev
+              mode: Terminate
+              namespacePolicy:
+                from: All
+              certificateRefs:
+                - name: vaullet-dev-tls
+            # Argo CD. Same secret as the other two listeners, so cert-manager
+            # issues ONE certificate with three SANs rather than a second cert.
+            # Adding a SAN makes this a new certificate, not a duplicate, so it
+            # does not count against the 5-duplicates-per-week limit.
+            #
+            # devops.vaullet.dev is intentionally NOT here: it is reserved for
+            # the Argo Rollouts UI, which cannot be exposed until it sits behind
+            # an authenticating proxy. See docs/TODO.md.
+            argo:
+              port: 8443
+              protocol: HTTPS
+              hostname: argo.vaullet.dev
+              mode: Terminate
+              namespacePolicy:
+                from: All
+              certificateRefs:
+                - name: vaullet-dev-tls
+
+            # auth.vaullet.dev -- Keycloak. ADR-006 makes this an INTERFACE, not a
+            # routing choice: the issuer https://auth.<cluster>/realms/vaullet is
+            # written into every token's iss claim.
+            #
+            # A subdomain rather than vaullet.dev/auth, decided 2026-09-21. Under a
+            # path, Keycloak's session cookies become FIRST-PARTY for vaullet.dev --
+            # so an XSS in the web app is same-origin with the identity provider and
+            # can call it with the victim's session attached. Separate origin is the
+            # boundary every hosted IdP relies on. The cost is one DNS record and one
+            # SAN, once; the same-origin decision could not be undone without
+            # reissuing every token.
+            #
+            # Adding this listener adds a 4th SAN to vaullet-dev-tls. Until
+            # auth.vaullet.dev resolves, the HTTP-01 challenge for it cannot
+            # complete: the existing 3-SAN certificate keeps serving and the new
+            # Order stays pending. That is the seal working, not a failure.
+            auth:
+              port: 8443
+              protocol: HTTPS
+              hostname: auth.vaullet.dev
+              mode: Terminate
+              namespacePolicy:
+                from: All
+              certificateRefs:
+                - name: vaullet-dev-tls
+            # OpenBao's UI, behind oauth2-proxy (platform/openbao-ui). Its OWN certificate, not a
+            # SAN on vaullet-dev-tls: if this name's HTTP-01 challenge ever fails, only this
+            # listener goes without a cert; the site's certificate is never held up by it.
+            bao:
+              port: 8443
+              protocol: HTTPS
+              hostname: bao.vaullet.dev
+              mode: Terminate
+              namespacePolicy:
+                from: All
+              certificateRefs:
+                - name: bao-vaullet-dev-tls
+
+        service:
+          type: LoadBalancer     # klipper-lb binds this to the node IP
+
+        deployment:
+          replicas: 1            # one node: one replica is honest, not a compromise
+
+        resources:
+          requests: { cpu: 100m, memory: 128Mi }
+          limits:   { memory: 256Mi }
+
+        # Dashboard stays on, but unexposed -- reach it with port-forward.
+        api:
+          dashboard: true
+        ports:
+          traefik:
+            expose:
+              default: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: traefik
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [ CreateNamespace=true ]

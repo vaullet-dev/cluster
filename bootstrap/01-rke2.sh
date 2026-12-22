@@ -34,7 +34,7 @@ disable:
   # covered by disabling it. Left on, it installs 26 Traefik CRDs (18 of them
   # for Traefik Hub, a commercial product) AND the Gateway API CRDs -- which
   # would then be owned by an RKE2 helm release at whatever version its bundled
-  # Traefik wants, rather than the version pinned in clusters/prod/00-crds.yaml.
+  # Traefik wants, rather than the version pinned in clusters/prod/infra/00-crds.yaml.
   - rke2-traefik-crd
 
 # Unlike k3s, RKE2 does not run ServiceLB unless asked. Without it a Service of
