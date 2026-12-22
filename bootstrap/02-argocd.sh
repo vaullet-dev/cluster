@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Argo CD, then hand the cluster over to git. This is the LAST imperative step:
-# everything after it is a commit to gitops.
+# everything after it is a commit to this repository.
 set -euo pipefail
 export KUBECONFIG=${KUBECONFIG:-/etc/rancher/rke2/rke2.yaml}
 

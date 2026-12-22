@@ -23,13 +23,12 @@ metadata:
 spec:
   project: platform
   source:
-    repoURL: https://github.com/vaullet-dev/gitops.git
+    repoURL: https://github.com/vaullet-dev/cluster.git
     targetRevision: main
     path: platform/postgres
   destination:
     server: https://kubernetes.default.svc
     namespace: postgres
   syncPolicy:
-    # prune stays off until the move to platform/ has synced
-    automated: { prune: false, selfHeal: true }
+    automated: { prune: true, selfHeal: true }
     syncOptions: [ CreateNamespace=true ]

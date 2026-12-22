@@ -155,7 +155,7 @@ spec:
             requests: { cpu: 200m, memory: 768Mi }
             limits:   { memory: 1536Mi }
 
-    - repoURL: https://github.com/vaullet-dev/gitops.git
+    - repoURL: https://github.com/vaullet-dev/cluster.git
       targetRevision: main
       path: platform/keycloak
   destination:

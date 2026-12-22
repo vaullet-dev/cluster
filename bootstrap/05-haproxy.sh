@@ -20,7 +20,7 @@
 # a certificate. The cost is the client's source address -- backends see the
 # host. Nothing depends on it today (no middlewares, access logs off); when
 # something does, the fix is PROXY protocol on both sides, which is a
-# coordinated change with the Traefik values in gitops.
+# coordinated change with the Traefik values in this repository.
 set -euo pipefail
 
 PUBLIC_IP="${PUBLIC_IP:-$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{print $7; exit}')}"
@@ -39,7 +39,7 @@ for ip in $NODES; do
 done
 
 cat > /etc/haproxy/haproxy.cfg <<CFG
-# Managed by gitops/bootstrap/05-haproxy.sh -- see it for the reasoning.
+# Managed by cluster/bootstrap/05-haproxy.sh -- see it for the reasoning.
 global
     log /dev/log local0
     stats socket /run/haproxy/admin.sock mode 660 level admin expose-fd listeners
